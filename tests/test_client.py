@@ -1,6 +1,7 @@
 """The client and CLI against the bridge's own request handler, with a fake Colab tab that runs cells in this process
 (tests/conftest.py)."""
 
+import argparse
 import json
 import os
 import socket
@@ -190,6 +191,12 @@ def test_duration_seconds():
     assert cli.duration_seconds("1h30m") == 5400 and cli.duration_seconds("45") == 2700
     with pytest.raises(Exception):
         cli.duration_seconds("soon")
+
+
+@pytest.mark.parametrize("text", ["0", "0m", "0h", "0s", "0h0m", "0h0m0s"])
+def test_duration_seconds_refuses_zero(text):
+    with pytest.raises(argparse.ArgumentTypeError, match="more than zero"):
+        cli.duration_seconds(text)
 
 
 def test_fetch_warns_when_the_copy_crawls(bridge, tmp_path, monkeypatch):
