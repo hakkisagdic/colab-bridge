@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from colab_bridge import registry
+from colab_bridge import cli, registry
 
 NOW = 1_000_000.0
 
@@ -133,3 +133,31 @@ def test_writers_take_turns(tmp_path):
     for t in threads:
         t.join()
     assert len(registry.snapshot(path)["hosts"]) == 80
+
+
+@pytest.mark.parametrize("raw", ["[]", '"x"', "3", "null"])
+def test_non_object_registry_loads_as_empty_and_accepts_a_claim(tmp_path, raw):
+    path = tmp_path / "registry.json"
+    path.write_text(raw, encoding="utf-8")
+    assert registry.snapshot(str(path)) == {"claims": [], "bridges": {}, "hosts": {}, "quota": {}}
+    with registry.locked(str(path)) as data:
+        registry.claim(data, "alpha", "h", 8765, NOW, 600)
+    claims = registry.snapshot(str(path))["claims"]
+    assert len(claims) == 1 and claims[0]["project"] == "alpha" and claims[0]["host"] == "h"
+
+
+def test_who_sorts_bridge_ports_as_numbers(capsys):
+    with registry.locked() as data:
+        for port in ("8766", "10000", "8767", "zed", "alt"):
+            registry.note_run(data, port, "alpha", {"host": "h", "gpu": "G"}, NOW)
+    assert cli.main(["who"]) == 0
+    out = capsys.readouterr().out
+    assert "tabs:  bridge 8766, bridge 8767, bridge 10000, bridge alt, bridge zed" in out
+
+
+def test_idle_reminders_picks_lowest_numeric_port():
+    data = empty()
+    registry.note_run(data, 10000, "alpha", {"host": "h", "gpu": "G"}, NOW)
+    registry.note_run(data, 8766, "beta", {"host": "h", "gpu": "G"}, NOW + 60)
+    messages = registry.idle_reminders(data, NOW + 1900, 1800)
+    assert len(messages) == 1 and "--port 8766 release-runtime" in messages[0]
