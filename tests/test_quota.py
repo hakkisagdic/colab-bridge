@@ -31,6 +31,13 @@ def test_parse_says_what_the_answer_had_instead():
         quota.parse('{"eligibleGpus": []}', NOW)
 
 
+@pytest.mark.parametrize("raw,kind", [("[]", "list"), ('"x"', "str"), ("3", "int"), ("null", "NoneType")])
+def test_parse_refuses_non_object_answers(raw, kind):
+    for prefix in ("", quota.XSSI, quota.XSSI + "\n"):
+        with pytest.raises(quota.QuotaError, match=f"Colab's answer is not a JSON object: {kind}"):
+            quota.parse(prefix + raw, NOW)
+
+
 def test_estimate_and_hours_left():
     reading = quota.parse(ANSWER, NOW)
     assert quota.hours_left(reading) == pytest.approx(100)
