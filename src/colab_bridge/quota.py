@@ -59,6 +59,8 @@ def parse(text: str, now: float, user: str = "0") -> dict:
     """A reading from Colab's answer. An account with no paid balance left runs on its free quota, in milli-CU."""
     body = text.strip()
     data = json.loads(body[len(XSSI):] if body.startswith(XSSI) else body)
+    if not isinstance(data, dict):
+        raise QuotaError(f"Colab's answer is not a JSON object: {type(data).__name__}")
     balance = data.get("currentBalance", data.get("paidComputeUnitsBalance"))
     rate = data.get("consumptionRateHourly")
     if balance is None or rate is None:
