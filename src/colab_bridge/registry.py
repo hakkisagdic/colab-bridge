@@ -41,11 +41,18 @@ def registry_path() -> str:
     return os.path.expanduser(os.environ.get(REGISTRY_ENV) or "~/.cache/colab-bridge/registry.json")
 
 
+def port_sort_key(port: str) -> tuple:
+    s = str(port)
+    return (0, int(s), s) if s.isascii() and s.isdigit() else (1, 0, s)
+
+
 def _load(path: str) -> dict:
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
         data = {}
     for key, empty in (("claims", []), ("bridges", {}), ("hosts", {}), ("quota", {})):
         if not isinstance(data.get(key), type(empty)):
@@ -182,7 +189,7 @@ def idle_reminders(data: dict, now: float, idle_s: float) -> list:
             continue
         seen["reminded"] = now
         machine = f"{host} ({seen.get('gpu') or 'no GPU'})"
-        port = min(p for p, b in data["bridges"].items() if b.get("host") == host)
+        port = min((p for p, b in data["bridges"].items() if b.get("host") == host), key=port_sort_key)
         how = (f"If nothing runs there any more, release it: colab-bridge --port {port} release-runtime. If a "
                "background job still runs there, claim it (colab-bridge claim --for 2h NOTE). If it is already "
                f"gone: colab-bridge forget {host}.")

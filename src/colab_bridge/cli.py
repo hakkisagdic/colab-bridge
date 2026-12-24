@@ -398,12 +398,16 @@ def duration_seconds(text: str) -> float:
     """90m, 2h, 1h30m, 45s, or a number of minutes."""
     text = text.strip().lower()
     if re.fullmatch(r"\d+(\.\d+)?", text):
-        return float(text) * 60
-    match = re.fullmatch(r"(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?", text)
-    if not text or not match:
-        raise argparse.ArgumentTypeError(f"not a duration: {text!r} (examples: 90m, 2h, 1h30m)")
-    hours, mins, secs = (float(g) if g else 0.0 for g in match.groups())
-    return hours * 3600 + mins * 60 + secs
+        total = float(text) * 60
+    else:
+        match = re.fullmatch(r"(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?", text)
+        if not text or not match:
+            raise argparse.ArgumentTypeError(f"not a duration: {text!r} (examples: 90m, 2h, 1h30m)")
+        hours, mins, secs = (float(g) if g else 0.0 for g in match.groups())
+        total = hours * 3600 + mins * 60 + secs
+    if total <= 0:
+        raise argparse.ArgumentTypeError(f"a duration must be more than zero: {text!r} (examples: 90m, 2h, 1h30m)")
+    return total
 
 
 def probe(args) -> dict:
@@ -481,7 +485,7 @@ def cmd_who(args):
     for host in hosts:
         seen = data["hosts"].get(host, {})
         print(f"{host}  {seen.get('gpu') or 'no GPU'}")
-        ports = sorted(p for p, b in data["bridges"].items() if b.get("host") == host)
+        ports = sorted((p for p, b in data["bridges"].items() if b.get("host") == host), key=registry.port_sort_key)
         print("  tabs:  " + (", ".join(f"bridge {p}" for p in ports) if ports
                              else "none now (Colab moved the tab away, or the runtime is gone)"))
         if seen.get("last_run"):
