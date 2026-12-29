@@ -38,6 +38,26 @@ def test_parse_refuses_non_object_answers(raw, kind):
             quota.parse(prefix + raw, NOW)
 
 
+@pytest.mark.parametrize("answer,what", [
+    ('{"currentBalance": "n/a", "consumptionRateHourly": 1}', "balance is not a number: str"),
+    ('{"currentBalance": [], "consumptionRateHourly": 1}', "balance is not a number: list"),
+    ('{"currentBalance": NaN, "consumptionRateHourly": 1}', "balance is not a number: float"),
+    ('{"currentBalance": true, "consumptionRateHourly": 1}', "balance is not a number: bool"),
+    ('{"currentBalance": 10, "consumptionRateHourly": {}}', "rate is not a number: dict"),
+    ('{"currentBalance": 10, "consumptionRateHourly": 1, "assignmentsCount": "x"}', "assignment count is not a number"),
+    ('{"currentBalance": 0, "consumptionRateHourly": 1, "freeCcuQuotaInfo": {"remainingTokens": "x"}}',
+     "free quota is not a number"),
+])
+def test_parse_refuses_non_numeric_balance(answer, what):
+    with pytest.raises(quota.QuotaError, match=what):
+        quota.parse(answer, NOW)
+
+
+def test_parse_takes_numbers_written_as_text():
+    reading = quota.parse('{"currentBalance": "10", "consumptionRateHourly": 2, "freeCcuQuotaInfo": "gone"}', 5.0)
+    assert (reading["balance"], reading["rate"], reading["at"]) == (10.0, 2.0, 5.0)
+
+
 def test_estimate_and_hours_left():
     reading = quota.parse(ANSWER, NOW)
     assert quota.hours_left(reading) == pytest.approx(100)

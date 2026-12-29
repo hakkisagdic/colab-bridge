@@ -15,6 +15,7 @@ when runtimes come and go, so an estimate says so.
 """
 
 import json
+import math
 import os
 import time
 import urllib.parse
@@ -65,12 +66,26 @@ def parse(text: str, now: float, user: str = "0") -> dict:
     rate = data.get("consumptionRateHourly")
     if balance is None or rate is None:
         raise QuotaError(f"Colab's answer has no balance or rate, only: {', '.join(sorted(data)) or 'nothing'}")
-    free = (data.get("freeCcuQuotaInfo") or {}).get("remainingTokens")
+    free = data.get("freeCcuQuotaInfo")
+    free = free.get("remainingTokens") if isinstance(free, dict) else None
     tier = data.get("subscriptionTier")
+    balance, rate = _number("balance", balance), _number("rate", rate)
     if not balance and free is not None:
-        balance, tier = int(free) / 1000, "free quota"
-    return {"at": now, "balance": float(balance), "rate": float(rate),
-            "assignments": int(data.get("assignmentsCount") or 0), "tier": tier, "authuser": user}
+        balance, tier = _number("free quota", free) / 1000, "free quota"
+    return {"at": now, "balance": balance, "rate": rate,
+            "assignments": int(_number("assignment count", data.get("assignmentsCount") or 0)), "tier": tier,
+            "authuser": user}
+
+
+def _number(what: str, value) -> float:
+    """The value as a number. Colab writes some of them as text ("5000"); NaN and infinity count for nothing either."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        number = math.nan
+    if isinstance(value, bool) or not math.isfinite(number):
+        raise QuotaError(f"Colab's {what} is not a number: {type(value).__name__}")
+    return number
 
 
 def hours_left(reading: dict):
